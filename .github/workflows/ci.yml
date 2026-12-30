@@ -17,6 +17,20 @@ jobs:
     runs-on: ubuntu-latest
     env:
       SESSION_PEPPER: ci-pepper
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,8 +41,8 @@ jobs:
       - name: Create per-run test database
         id: cidb
         env:
-          DB_TEMPLATE_POOLED: ${{ secrets.DATABASE_URL_TEST }}
-          DB_TEMPLATE_UNPOOLED: ${{ secrets.DATABASE_URL_TEST_UNPOOLED }}
+          DB_TEMPLATE_POOLED: ${{ secrets.DATABASE_URL_TEST || 'postgresql://postgres:postgres@127.0.0.1:5432/postgres' }}
+          DB_TEMPLATE_UNPOOLED: ${{ secrets.DATABASE_URL_TEST_UNPOOLED || 'postgresql://postgres:postgres@127.0.0.1:5432/postgres' }}
           RUN_TAG: ${{ github.run_id }}
         run: node scripts/ci-db.mjs create
       - name: Unit and service tests
@@ -55,8 +69,8 @@ jobs:
       - name: Drop per-run test database
         if: always()
         env:
-          DB_TEMPLATE_POOLED: ${{ secrets.DATABASE_URL_TEST }}
-          DB_TEMPLATE_UNPOOLED: ${{ secrets.DATABASE_URL_TEST_UNPOOLED }}
+          DB_TEMPLATE_POOLED: ${{ secrets.DATABASE_URL_TEST || 'postgresql://postgres:postgres@127.0.0.1:5432/postgres' }}
+          DB_TEMPLATE_UNPOOLED: ${{ secrets.DATABASE_URL_TEST_UNPOOLED || 'postgresql://postgres:postgres@127.0.0.1:5432/postgres' }}
           RUN_TAG: ${{ github.run_id }}
         run: node scripts/ci-db.mjs drop
       - name: Upload Playwright report on failure
