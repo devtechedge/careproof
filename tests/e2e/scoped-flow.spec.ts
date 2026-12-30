@@ -53,8 +53,14 @@ test("scoped report: generate, review, publish, share, unpublish, 404", async ({
   await expect(page.getByText("Client Two")).toHaveCount(0);
 
   // publish and verify the share link shows only the scoped site
+  // Wait for the server action redirect navigation to finish before the next action.
+  const publishNav = page.waitForResponse(
+    (res) => res.url().includes("msg=Report+published") && res.status() === 200,
+    { timeout: 20000 }
+  );
   await page.click('button:has-text("Publish")');
   await expect(page.getByRole("button", { name: "Unpublish" })).toBeVisible({ timeout: 20000 });
+  await publishNav;
   const sharePath = await page.evaluate(() => {
     const m = document.documentElement.innerHTML.match(/\/r\/[a-f0-9]+/);
     return m ? m[0] : null;
@@ -66,11 +72,17 @@ test("scoped report: generate, review, publish, share, unpublish, 404", async ({
   expect(pubText).toContain("Client One");
   expect(pubText).not.toContain("Client Two");
 
-  // unpublish revokes immediately; wait for the action to land
+  // unpublish revokes immediately; wait for the action redirect to land
+  const unpublishNav = page.waitForResponse(
+    (res) => res.url().includes("msg=Report+unpublished") && res.status() === 200,
+    { timeout: 20000 }
+  );
   await page.click('button:has-text("Unpublish")');
   await expect(page.getByRole("button", { name: "Publish" })).toBeVisible({ timeout: 20000 });
-  const revoked = await page.request.get(sharePath!);
-  expect(revoked.status()).toBe(404);
+  await unpublishNav;
+  await expect
+    .poll(async () => (await page.request.get(sharePath!)).status(), { timeout: 15000 })
+    .toBe(404);
 
   // report list shows the client scope label
   await page.goto("/reports");
